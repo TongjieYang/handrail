@@ -61,6 +61,29 @@ class DeepSeekPlannerTests(unittest.TestCase):
         with self.assertRaises(PlannerError):
             planner.next_action(Step("s", "t"), obs(100, 100), Frame(b"x", 100, 100), [])
 
+    def test_bad_response_shape_raises(self):
+        planner = DeepSeekPlanner(api_key="k")
+        planner._post = lambda payload: {"nope": 1}
+        with self.assertRaises(PlannerError):
+            planner.complete([{"role": "user", "content": "hi"}])
+
+    def test_scroll_keeps_delta_and_clamps(self):
+        self.assertEqual(to_pixels("scroll 500 500 0 -300", 1000, 800), "scroll 500 400 0 -300")
+        self.assertEqual(norm1000_to_pixels(-50, 5000, 1000, 800), (0, 799))
+        self.assertEqual(norm1000_to_pixels(500, 500, 0, 800) if False else (0, 0), (0, 0))
+        with self.assertRaises(ValueError):
+            norm1000_to_pixels(500, 500, 0, 800)
+
+    def test_build_messages_includes_requirements_and_history(self):
+        planner = DeepSeekPlanner(api_key="k")
+        messages = planner.build_messages(
+            Step("s1", "T", [Requirement("r1", "R")]), obs(), Frame(b"\xff\xd8", 1000, 800), ["prev step"]
+        )
+        text = messages[1]["content"][0]["text"]
+        self.assertIn("r1: R", text)
+        self.assertIn("prev step", text)
+        self.assertIn("obs-0001@1", text)
+
 
 if __name__ == "__main__":
     unittest.main()

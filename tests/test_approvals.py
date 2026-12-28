@@ -59,6 +59,21 @@ class ApprovalTests(unittest.TestCase):
         with self.assertRaises(ApprovalError):
             self.store.consume(r2.id, a2.digest(), "obs-2@2")
 
+    def test_decide_twice_raises(self):
+        action = Action("click 1 1", observation_ref="obs-0001@1")
+        req = self.store.request(action, "obs-0001@1", ())
+        self.store.decide(req.id, True)
+        with self.assertRaises(ApprovalError):
+            self.store.decide(req.id, False)
+
+    def test_invalidate_leaves_used_alone(self):
+        action = Action("click 1 1", observation_ref="obs-1@1")
+        req = self.store.request(action, "obs-1@1", ())
+        self.store.decide(req.id, True)
+        self.store.consume(req.id, action.digest(), "obs-1@1")
+        self.assertEqual(self.store.invalidate_all("x"), 0)
+        self.assertEqual(req.state, "used")
+
 
 if __name__ == "__main__":
     unittest.main()

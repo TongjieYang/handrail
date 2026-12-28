@@ -100,6 +100,8 @@ def verify(path: str | Path) -> tuple[bool, str]:
             entry = json.loads(raw)
         except json.JSONDecodeError:
             return False, f"line {line_no}: not JSON"
+        if not isinstance(entry, dict):
+            return False, f"line {line_no}: not a journal entry object"
         if entry.get("prev") != prev:
             return False, f"line {line_no}: broken chain (prev hash mismatch)"
         body = {key: value for key, value in entry.items() if key != "hash"}

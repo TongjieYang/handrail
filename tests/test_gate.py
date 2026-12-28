@@ -94,6 +94,27 @@ class GateTests(unittest.TestCase):
         self.assertFalse(risky_name("postcode"))
         self.assertTrue(risky_name("发布"))
 
+    def test_read_only_commands_with_danger_words_allowed(self):
+        for line in ('say "sudo is a command"', 'done "rm -rf / was blocked"', "wait 500"):
+            decision = self.gate.check(Action(line))
+            self.assertEqual(decision.verdict, Verdict.ALLOW, line)
+            self.assertIn("read-only", decision.reasons)
+
+    def test_empty_command_denied(self):
+        self.assertEqual(self.gate.check(Action("   ")).verdict, Verdict.DENY)
+
+    def test_case_insensitive_verb(self):
+        self.assertEqual(self.gate.check(Action("CLICK 10 10")).verdict, Verdict.ALLOW)
+
+    def test_windows_lock_and_run_combos_confirm(self):
+        for combo in ("win+l", "Win+R", "win+shift+r", "ctrl+win+l", "Windows+L"):
+            decision = self.gate.check(Action(f"press {combo}"))
+            self.assertEqual(decision.verdict, Verdict.CONFIRM, combo)
+            self.assertTrue(decision.reasons[0].startswith("always-confirm:combo:"), decision.reasons)
+
+    def test_unknown_verb_still_scanned_for_deny(self):
+        self.assertEqual(self.gate.check(Action('exec "rm -rf /"')).verdict, Verdict.DENY)
+
 
 if __name__ == "__main__":
     unittest.main()

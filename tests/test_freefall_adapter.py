@@ -1,13 +1,18 @@
 import os
 import shutil
+import sys
 import unittest
+from pathlib import Path
 
 from handrail.executors.freefall_mcp import (
     FreefallMCPExecutor,
+    MCPError,
     default_command,
     jpeg_size,
     sanitized_env,
 )
+
+FAKE_SERVER = str(Path(__file__).with_name("fake_mcp_server.py"))
 
 
 def _probe_command():
@@ -52,6 +57,46 @@ class FreefallAdapterTests(unittest.TestCase):
             self.assertEqual(frame.data[:2], b"\xff\xd8")
             self.assertGreater(frame.width, 0)
             self.assertGreater(frame.height, 0)
+        finally:
+            executor.close()
+
+
+class FakeMCPTests(unittest.TestCase):
+    def test_fake_mcp_handshake_list_observe_and_act(self):
+        executor = FreefallMCPExecutor(command=[sys.executable, FAKE_SERVER], timeout=5)
+        try:
+            tools = executor.list_tools()
+            self.assertIn("freefall_observe", tools)
+            self.assertEqual(len(tools), 9)
+            frame = executor.observe()
+            self.assertEqual((frame.width, frame.height), (320, 240))
+            self.assertEqual(frame.label, "Fake")
+            self.assertEqual(frame.seq, 42)
+            self.assertEqual(frame.data[:2], b"\xff\xd8")
+            self.assertEqual(executor.last_meta["mode"], "dry-run")
+            results = executor.act(["click 1 1"])
+            self.assertTrue(results[0].ok)
+            self.assertIn("ran", results[0].output)
+        finally:
+            executor.close()
+
+    def test_fake_mcp_timeout_raises(self):
+        executor = FreefallMCPExecutor(
+            command=[sys.executable, FAKE_SERVER], env={"FAKE_MCP_HANG": "1"}, timeout=0.5
+        )
+        try:
+            with self.assertRaises(MCPError):
+                executor.list_tools()
+        finally:
+            executor.close()
+
+    def test_fake_mcp_early_exit_raises(self):
+        executor = FreefallMCPExecutor(
+            command=[sys.executable, FAKE_SERVER], env={"FAKE_MCP_EXIT": "1"}, timeout=1.5
+        )
+        try:
+            with self.assertRaises(MCPError):
+                executor.list_tools()
         finally:
             executor.close()
 

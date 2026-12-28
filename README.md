@@ -74,9 +74,12 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 ### 结果（本机实测，2026-12-28）
 
-- 44 个单元测试全部通过（ResourceWarning 当错误也通过）；
-- `handrail demo`：`state=succeeded`，6 次观测、3 个动作、1 次人工批准（高危目标名 `Send`），24 条日志哈希链完整；
-- `handrail probe`：连上本机 Freefall MCP，9 个工具齐全，`freefall_observe` 返回 1280×831 帧（约 115 KB JPEG）。
+- **75 个单元测试**全部通过（ResourceWarning 当错误也通过）；
+- `handrail demo`：`state=succeeded`，7 次观测、3 个动作、1 次人工批准（高危目标名 `Send`），25 条日志哈希链完整；
+- `handrail probe`：连上本机 Freefall MCP，9 个工具齐全，`freefall_observe` 返回 1280×831 帧（128–194 KB JPEG，三次 1.25–2.72 s，含启动）；
+- 打包：全新 venv 里 `pip install -e .` 后 `handrail demo` 正常；
+- 对比（详见 [docs/evaluation.md](docs/evaluation.md)）：Freefall 原生 gate 对照 **15/15 一致**；「裸代理 vs Handrail」六场景 **0/6 vs 6/6**；
+- 已知未验证：NOCA 未跑（需 Docker/OpenShell/VM）、DeepSeek 未调真实 API、Freefall `freefall_act` 未在测试中实发。
 
 ---
 
@@ -94,7 +97,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 ## 安全模型（摘要）
 
-- **默认拒绝**：CONFIRM 且无 approver → `AWAITING_INPUT`，不派发；gate DENY → 任务失败；decider 报错 → fail closed（转人工确认）；低风险分永不覆盖 deny / confirm / floor。
+- **默认拒绝**：CONFIRM 且无 approver → `AWAITING_INPUT`，不派发；gate DENY → 任务失败；decider 报错 → fail closed（转人工确认）；低风险分永不覆盖 deny / confirm / floor；**批准后复核屏幕摘要，变了就拒**（`observation_changed_after_approval`）。
 - **不做什么**：不提供反检测、隐蔽自动化、绕过验证码或登录；不接平台不允许的自动化。
 - **已知局限**：`DeepSeekPlanner` 未做真实网络验证；`freefall_act` 只有用户确认后才用（probe 只读）；NOCA controller 适配未实现。
 

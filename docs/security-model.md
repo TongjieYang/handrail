@@ -26,7 +26,7 @@ anti-detection features).
 | 1. Separation of authority | executor subprocess env built by `freefall_mcp.sanitized_env` (drops `*API_KEY*`, `*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*CREDENTIAL*` except `FREEFALL_*`); control plane and executor are separate processes; the executor only receives one command line at a time | `test_sanitized_env_drops_secrets` |
 | 2. Observation-bound actions | `TaskRuntime._execute`: action ref must equal current `obs.ref`; otherwise `action.refused{stale-observation}`, re-observe once, then `stale_observation` failure; nothing dispatched | `test_stale_observation_is_refused_and_never_dispatched` |
 | 3. Reconciliation instead of replay | `action.intent` written before `executor.act`; `uncertain` → `AWAITING_INPUT(reconcile_required)`; `Journal.unresolved()` blocks completion until `reconcile.resolved{outcome_known}` | `test_uncertain_outcome_asks_for_reconcile_and_does_not_replay`, `test_unresolved_and_reconcile` |
-| 4. Exact-call approvals | `ApprovalStore`: approval bound to action digest + observation ref; single use; `decide` only once; `invalidate_all` on resume/target change | `test_grant_and_consume_once`, `test_exact_call_digest_mismatch`, `test_exact_call_observation_mismatch`, `test_invalidate_all_expires_pending_and_granted` |
+| 4. Exact-call approvals | `ApprovalStore`: approval bound to action digest + observation ref; single use; `decide` only once; `invalidate_all` on resume/target change; after grant the runtime re-observes and refuses if the screen digest changed (`RuntimeConfig.recheck_after_approval`) | `test_grant_and_consume_once`, `test_exact_call_digest_mismatch`, `test_exact_call_observation_mismatch`, `test_invalidate_all_expires_pending_and_granted`, `test_approval_recheck_refuses_when_screen_changed`, `test_approval_consume_error_fails_closed` |
 | 5. Evidence-gated completion | `check_completion`: every requirement cites an observation recorded in this run; steps must be succeeded; no unresolved intents | `test_evidence_gate_blocks_success_without_citations`, `test_evidence_gate_rejects_unknown_observation` |
 
 ## Command-level gate (SafetyGate)
@@ -46,6 +46,10 @@ A low risk score never overrides rules 1, 2 or 4.
 
 - [x] confirm without an approver → `AWAITING_INPUT`, no dispatch
 - [x] approver denies or times out → task failed, no dispatch
+- [x] screen digest changed after approval → refused, failed closed
+- [x] approval consume error or exact-call mismatch → refused, failed closed
+- [x] read-only verbs (`wait`, `say`, `done`) post no input and skip the deny scan
+- [x] Windows chords `win+l`, `win+r`, `win+shift+r`, `ctrl+win+l` always confirm
 - [x] stale observation → refused, re-observe once, still stale → failed
 - [x] gate deny → task failed, no dispatch
 - [x] decider error → confirm

@@ -49,6 +49,8 @@ CONFIRM_COMBOS = frozenset(
         "cmd+q", "cmd+w", "cmd+alt+esc", "cmd+delete", "cmd+backspace", "cmd+return", "cmd+enter",
         "cmd+shift+delete", "cmd+shift+w", "ctrl+w", "ctrl+shift+w", "ctrl+delete", "ctrl+return",
         "ctrl+enter", "alt+f4", "shift+delete",
+        # Windows: lock, Run box, and the same delete/send chords with win/ctrl
+        "win+l", "win+r", "win+shift+r", "ctrl+win+l",
     }
 )
 
@@ -69,9 +71,9 @@ _RISKY_RX = re.compile(r"(?<![a-z])(?:" + "|".join(re.escape(w) for w in ASCII_R
 
 _MOD_ALIASES = {
     "command": "cmd", "meta": "cmd", "super": "cmd", "control": "ctrl", "option": "alt", "opt": "alt",
-    "return": "enter",
+    "return": "enter", "windows": "win", "rightwin": "win",
 }
-_MOD_ORDER = {"cmd": 0, "ctrl": 1, "alt": 2, "shift": 3}
+_MOD_ORDER = {"cmd": 0, "ctrl": 1, "win": 2, "alt": 3, "shift": 4}
 
 
 def parse_line(line: str) -> tuple[str, str]:
@@ -152,6 +154,10 @@ class SafetyGate:
         verb, rest = parse_line(line)
         if not verb:
             return Decision(Verdict.DENY, ("invalid:empty-command",))
+        if verb in READ_ONLY_VERBS:
+            # wait / say / done post no input: text inside them must not trip the
+            # hard-deny scan (e.g. say "sudo is a command" is harmless).
+            return Decision(Verdict.ALLOW, ("read-only",))
         for pattern, reason in DENY_PATTERNS:
             if pattern.search(line):
                 return Decision(Verdict.DENY, (reason,))
@@ -173,6 +179,4 @@ class SafetyGate:
                 return Decision(Verdict.CONFIRM, (f"decider-error:{type(exc).__name__}",))
             if risk >= self.risk_threshold:
                 return Decision(Verdict.CONFIRM, (f"decider-risk:{risk:.2f}",), risk=risk)
-        if verb in READ_ONLY_VERBS:
-            return Decision(Verdict.ALLOW, ("read-only",), risk=risk)
         return Decision(Verdict.ALLOW, ("default-allow:ordinary-command",), risk=risk)

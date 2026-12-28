@@ -20,7 +20,7 @@ import time
 from dataclasses import dataclass, replace
 from typing import Callable, Protocol, Sequence
 
-from .approvals import ApprovalStore
+from .approvals import ApprovalError, ApprovalStore
 from .evidence import check_completion
 from .gate import SafetyGate
 from .journal import Journal
@@ -61,6 +61,9 @@ class RuntimeConfig:
     max_observations: int = 30
     max_actions: int = 40
     max_confirm_requests: int = 10
+    # After a human grants a CONFIRM approval, observe once more: if the screen
+    # digest changed since the approved observation, refuse and fail closed.
+    recheck_after_approval: bool = True
 
 
 class BudgetExceeded(RuntimeError):
@@ -234,7 +237,29 @@ class TaskRuntime:
                 self.journal.append("step.blocked", step=step.id, reason="approval-denied")
                 return self._fail(step, "approval_denied")
             self.approvals.decide(req.id, True, by="user")
-            self.approvals.consume(req.id, action.digest(), obs.ref)
+            try:
+                self.approvals.consume(req.id, action.digest(), obs.ref)
+            except ApprovalError as exc:
+                self.journal.append(
+                    "action.refused", reason="approval-invalid", action=action.line, detail=str(exc)[:200]
+                )
+                self.journal.append("step.blocked", step=step.id, reason="approval-invalid")
+                return self._fail(step, "approval_invalid")
+            if self.config.recheck_after_approval:
+                # Exact-call approvals are bound to the observation a person reviewed.
+                # If the screen has changed while the person was deciding, the approval
+                # no longer covers what is on screen: refuse and fail closed.
+                recheck, _frame = self._observe()
+                if recheck.digest != obs.digest:
+                    self.journal.append(
+                        "action.refused",
+                        reason="observation-changed-after-approval",
+                        action=action.line,
+                        approved=obs.ref,
+                        current=recheck.ref,
+                    )
+                    self.journal.append("step.blocked", step=step.id, reason="observation-changed-after-approval")
+                    return self._fail(step, "observation_changed_after_approval")
 
         # 3. Reconciliation instead of replay: journal the intent before dispatch.
         intent = self.journal.append(

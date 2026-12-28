@@ -47,6 +47,23 @@ class JournalTests(unittest.TestCase):
         journal.append("reconcile.resolved", intent_seq=intent2["seq"], outcome_known=True, note="observed")
         self.assertEqual(journal.unresolved(), [])
 
+    def test_unresolved_requires_known_outcome(self):
+        journal = Journal(self.path)
+        intent = journal.append("action.intent", action="click 1 1")
+        journal.append("action.result", intent_seq=intent["seq"], ok=False, uncertain=True)
+        journal.append("reconcile.resolved", intent_seq=intent["seq"], outcome_known=False)
+        self.assertEqual(len(journal.unresolved()), 1)
+
+    def test_verify_missing_file(self):
+        ok, _message = verify(Path(self.tmp.name) / "nope.jsonl")
+        self.assertFalse(ok)
+
+    def test_verify_non_object_line(self):
+        self.path.write_text("[]\n")
+        ok, message = verify(self.path)
+        self.assertFalse(ok)
+        self.assertIn("not a journal entry", message)
+
 
 if __name__ == "__main__":
     unittest.main()

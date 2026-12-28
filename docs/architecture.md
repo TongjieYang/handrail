@@ -39,6 +39,9 @@ gate.check(action) → allow | confirm | deny
    │              no approver → AWAITING_INPUT (approval_required)
    │              approver says no → task failed (approval_denied)
    │              approver says yes → decide(granted) + consume(exact digest+obs ref)
+   │              recheck (RuntimeConfig.recheck_after_approval):
+   │                observe again; screen digest changed →
+   │                action.refused(observation-changed-after-approval) → task failed
    ▼
 journal.append("action.intent", …)          <- before dispatch (reconcile, never replay)
    ▼
@@ -72,7 +75,7 @@ check_completion(plan, citations, observations, journal)
 | `action.intent` | step, action, digest, observation_ref, target_name, target_kind | **before dispatch** |
 | `action.result` | intent_seq, ok, uncertain, output | after dispatch |
 | `reconcile.required` / `reconcile.resolved` | intent_seq, outcome_known | uncertain outcomes |
-| `action.refused` | reason (stale-observation / gate-deny), … | refused actions |
+| `action.refused` | reason (stale-observation / gate-deny / approval-invalid / observation-changed-after-approval), … | refused actions |
 | `step.succeeded` / `step.failed` / `step.blocked` | step, reason | step lifecycle |
 | `assessment` | ok, citations, problems | before completion |
 | `task.succeeded` / `task.failed` | reason, problems | end |
@@ -95,3 +98,10 @@ blocks evidence-gated completion.
   for one call cannot authorize another.
 - Budgets (`RuntimeConfig`): `max_observations`, `max_actions`, `max_confirm_requests`.
   Exceeding any budget fails the task with `budget:<name>`.
+- `RuntimeConfig.recheck_after_approval` (default `True`): after a CONFIRM approval is
+  granted, the runtime observes once more; if the new screen digest differs from the
+  approved observation it records `action.refused(observation-changed-after-approval)`
+  and fails closed.
+- Benchmarks (not part of the unit suite): `benchmarks/controls_comparison.py`
+  (naive loop vs Handrail) and `benchmarks/gate_parity.py` (Freefall gate parity).
+  Results are recorded in `docs/evaluation.md`.
